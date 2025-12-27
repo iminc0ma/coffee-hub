@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dark Coffee Hub</title>
+<style>
+:root {
+  --bg: #0f0f14;
+  --card: #181826;
+  --accent: #ff3d6f;
+  --text: #f0f0f0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Courier New', monospace;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+#topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 20px;
+  background: var(--card);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
+#points { font-weight: bold; color: var(--accent); }
+
+button {
+  background: var(--accent);
+  color: var(--text);
+  border: none;
+  padding: 5px 10px;
+  margin-left: 5px;
+  cursor: pointer;
+  transition: 0.2s;
+  position: relative;
+  top: 0;
+  left: 0;
+}
+
+button:hover { transform: translate(var(--x,0), var(--y,0)); }
+
+#nightMode { background: #333; }
+
+#loginArea, #uploadArea { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+
+#artBoard { display: flex; flex-wrap: wrap; padding: 20px; }
+
+.artCard {
+  background: var(--card);
+  width: 160px;
+  height: 230px;
+  margin: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px;
+  font-size: 12px;
+  overflow: hidden;
+  position: relative;
+  transition: 0.3s;
+}
+
+.artCard img { width: 100%; height: 100px; object-fit: cover; }
+
+.badge { font-size: 10px; color: var(--accent); position: absolute; top: 2px; right: 2px; }
+
+input[type="file"] { background: var(--card); color: var(--text); padding: 3px; }
+
+.premium { box-shadow: 0 0 10px var(--accent); animation: glow 2s infinite alternate; }
+
+@keyframes glow { from { box-shadow: 0 0 5px var(--accent); } to { box-shadow: 0 0 15px var(--accent); } }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="loginArea">
+    <input type="text" id="username" placeholder="Your Alias">
+    <button onclick="login()">Login</button>
+  </div>
+  <div>
+    Coffee: <span id="points">0</span>
+    <button onclick="buyCoffee()">Buy Coffee</button>
+    <button id="nightMode" onclick="toggleNight()">Night</button>
+  </div>
+</div>
+
+<div id="uploadArea">
+  <input type="file" id="fileInput">
+  <input type="text" id="artTitle" placeholder="Art Title">
+  <input type="number" id="artCost" placeholder="Tip Coffee" min="0">
+  <input type="number" id="subPrice" placeholder="Subscription Coffee" min="0">
+  <label><input type="checkbox" id="premiumArt"> Premium</label>
+  <button onclick="uploadArt()">Upload Art</button>
+</div>
+
+<div id="artBoard"></div>
+
+<script>
+let user = null;
+let coffee = 0;
+let night = false;
+let artList = [];
+let subscriptions = {}; // key: viewer alias, value: array of subscribed artists
+
+function randomOffset() { return Math.floor(Math.random()*5 -2) + 'px'; }
+
+function login() {
+  const nameInput = document.getElementById('username');
+  if(!nameInput.value) { alert('Enter your alias!'); return; }
+  user = nameInput.value;
+  coffee = coffee || 50;
+  if(!subscriptions[user]) { subscriptions[user] = []; }
+  updatePoints();
+  alert('Welcome ' + user + '!');
+  loadArt();
+}
+
+function updatePoints() { document.getElementById('points').innerText = coffee; }
+
+function buyCoffee() {
+  if(!user) { alert('Login first!'); return; }
+  coffee += 100; // mock Stripe
+  updatePoints();
+  alert('Bought 100 Coffee (mock payment)');
+}
+
+function toggleNight() {
+  night = !night;
+  if(night) {
+    document.documentElement.style.setProperty('--bg','#000');
+    document.documentElement.style.setProperty('--card','#111');
+  } else {
+    document.documentElement.style.setProperty('--bg','#0f0f14');
+    document.documentElement.style.setProperty('--card','#181826');
+  }
+}
+
+function loadArt() {
+  const artBoard = document.getElementById('artBoard');
+  artBoard.innerHTML = '';
+  artList.forEach((art,index) => {
+    const card = document.createElement('div');
+    card.classList.add('artCard');
+    card.style.top = randomOffset();
+    card.style.left = randomOffset();
+    if(art.premium) { card.classList.add('premium'); }
+
+    let premiumBadge = art.premium ? '<div class="badge">Premium</div>' : '';
+    let subscribedText = subscriptions[user].includes(art.artist) ? ' (Subscribed)' : '';
+    card.innerHTML = `
+      ${premiumBadge}
+      <img src="${art.img}" alt="${art.title}">
+      <div>${art.title}</div>
+      <div>by ${art.artist}${subscribedText}</div>
+      <button onclick="tipArt(${art.cost}, '${art.title}')">Tip ${art.cost} Coffee</button>
+      ${art.subPrice>0 ? `<button onclick="subscribeArtist(${index})">Subscribe ${art.subPrice} Coffee</button>` : ''}
+    `;
+    artBoard.appendChild(card);
+  });
+}
+
+function uploadArt() {
+  if(!user) { alert('Login first!'); return; }
+  const fileInput = document.getElementById('fileInput');
+  const titleInput = document.getElementById('artTitle');
+  const costInput = document.getElementById('artCost');
+  const premiumInput = document.getElementById('premiumArt');
+  const subPriceInput = document.getElementById('subPrice');
+
+  if(!fileInput.files[0] || !titleInput.value || !costInput.value) { alert('Fill all fields & choose a file'); return; }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    artList.push({
+      title: titleInput.value,
+      artist: user,
+      img: e.target.result,
+      cost: parseInt(costInput.value),
+      premium: premiumInput.checked,
+      subPrice: parseInt(subPriceInput.value) || 0
+    });
+    loadArt();
+    titleInput.value = '';
+    costInput.value = '';
+    subPriceInput.value = '';
+    fileInput.value = '';
+    premiumInput.checked = false;
+  }
+  reader.readAsDataURL(fileInput.files[0]);
+}
+
+function tipArt(cost,title) {
+  if(!user) { alert('Login first!'); return; }
+  if(coffee < cost) { alert('Not enough Coffee!'); return; }
+  coffee -= cost;
+  updatePoints();
+  alert(`You tipped ${cost} Coffee to "${title}"!`);
+}
+
+function subscribeArtist(index) {
+  if(!user) { alert('Login first!'); return; }
+  let art = artList[index];
+  if(subscriptions[user].includes(art.artist)) { alert('Already subscribed!'); return; }
+  if(coffee < art.subPrice) { alert('Not enough Coffee!'); return; }
+  coffee -= art.subPrice;
+  subscriptions[user].push(art.artist);
+  updatePoints();
+  alert(`Subscribed to ${art.artist} for ${art.subPrice} Coffee!`);
+  loadArt();
+}
+
+// Button jitter effect
+document.querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('mouseover', () => {
+    btn.style.setProperty('--x', (Math.random()*4-2)+'px');
+    btn.style.setProperty('--y', (Math.random()*4-2)+'px');
+  });
+});
+</script>
+</body>
+  </html>
+           
